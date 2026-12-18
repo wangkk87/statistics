@@ -284,6 +284,7 @@ canvas{display:block;}
 .teaching .stat .v{font-size:1.45rem}
 .covered .stats,.covered .viz,.covered .note,.covered .plot-card,.covered .panel:not(:has(.controls)){visibility:hidden}
 @media(max-width:880px){.slnew.app-grid>.panel{order:0}.slnew.app-grid>.viz{order:1}.slnew .plot-title-row{flex-wrap:wrap}.slnew.app-grid{grid-template-columns:minmax(0,1fr)!important}}
+.bayes-help{font-size:.85rem;line-height:1.5;color:var(--ink-soft);margin-top:5px}.bayes-help div{margin-top:4px}.bayes-help b{color:var(--ink)}.covered .bayes-help div{visibility:hidden}.teaching .bayes-help{font-size:1rem}
 </style>
 </head>
 <body>
@@ -3451,7 +3452,7 @@ function lab(id,cat,title,blurb,q,answer,fields,titles,setup,diff='inter'){
  function drag(i,fn){let cv=plots[i].canvas;cv.style.touchAction='none';cv.style.cursor='crosshair';let down=false;function move(e){let r=cv.getBoundingClientRect();stop();fn((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);paint()}
  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;move(e)};cv.onpointermove=e=>{if(down)move(e)};cv.onlostpointercapture=()=>down=false}
  function visible(keys){for(let k in u)u[k].style.display=keys.includes(k)?'':'none'}
- let api={s,plots,show,say,btn,set,run,axes,hist,drag,visible,stop,onChange:fn=>change=fn};
+ let api={u,s,plots,show,say,btn,set,run,axes,hist,drag,visible,stop,onChange:fn=>change=fn};
  paint=setup(api);
  let reveal=document.createElement('details');reveal.className='note';reveal.innerHTML='<summary>Reveal explanation</summary>'+answer;
  let pred=UI.textarea({label:'Your prediction',value:'',hint:'Write a prediction, then test it.',onchange:()=>{}});
@@ -3484,15 +3485,23 @@ lab('venn','prob','Events & Conditional Probability','Move two events inside a u
  say((op>3?'Restricted sample space. Divide the purple intersection by '+(op===4?'P(B)':'P(A)')+'. ':'P(A ∪ B) = P(A) + P(B) − P(A ∩ B). ')+(I===0?'Mutually exclusive. ':'Overlapping. ')+(abs(I-A*F)<.00055?'Approximately independent at slider precision.':'Dependent.')+' The union leaves part of the square uncovered.')}
 })
 lab('bayes','prob','Bayes’ Theorem · Aircraft Inspection','Follow 10,000 hypothetical components through inspection and reverse a conditional probability.','Does 95% sensitivity mean 95% of flagged components are defective?','Sensitivity conditions on defects. The posterior conditions on flags, including false alarms.',[
- ['p','Defect rate (%)',1,50,1,1],['s','Sensitivity (%)',50,100,1,95],['t','Specificity (%)',50,100,1,95],['only','Population view',['All components','Flags only']]],[['Inspection tree · expected counts',180],['One square per component',280]],({s,plots,show,say})=>()=>{
+ ['p','Defect rate (%)',1,50,1,1],['s','Sensitivity (%)',50,100,1,95],['t','Specificity (%)',50,100,1,95],['only','Population view',['All components','Flags only']]],[['Inspection tree · expected counts',180],['One square per component',280]],({u,s,plots,show,say})=>{
+ const hints={};
+ for(const [k,label] of [['s','Of all defective parts, what percentage does the inspection correctly flag?'],['t','Of all good parts, what percentage does the inspection correctly pass?']]){
+ const hint=document.createElement('div');hint.className='bayes-help';hint.id='definition-'+k;
+ hint.textContent=label;hints[k]=document.createElement('div');hint.appendChild(hints[k]);u[k].appendChild(hint);u[k].querySelector('input').setAttribute('aria-describedby',hint.id)
+ }
+ return()=>{
  let a=s.p*s.s,b=100*s.p-a,d=(100-s.p)*s.t,f=10000-a-b-d,v=[a,b,f,d],colors=[R,O,B,G],n=a+f;
+ hints.s.innerHTML=`<b>P(flag | defective) = ${a} / ${a+b} = ${s.s}%</b><br>Missed defects: ${b} (${100-s.s}%).`;
+ hints.t.innerHTML=`<b>P(pass | good) = ${d} / ${d+f} = ${s.t}%</b><br>False alarms: ${f} (${100-s.t}%).`;
  show(['P(defect | flag)',pct(a/n)],['True flags',a],['False flags',f],['P(flag)',pct(n/10000)]);
  let c=plots[0].chart(),w=c.W;c.setX(0,1).setY(0,1);
  for(let j=0;j<2;j++){let x=w*(.25+.5*j);for(let k of [-1,1]){let g=c.ctx;g.beginPath();g.moveTo(w/2,28);g.lineTo(x,60);g.moveTo(x,86);g.lineTo(x+w*k/8,125);g.strokeStyle=COL.faint;g.stroke()}
  lines(c,x,74,(j?'Good ':'Defective ')+(v[j*2]+v[j*2+1]))}
  lines(c,w/2,15,'10,000 parts');v.forEach((m,i)=>{lines(c,w*(i+.5)/4,140,i%2?'Pass':'Flag',colors[i]);lines(c,w*(i+.5)/4,158,m,colors[i])});
  c=plots[1].chart();let j=0;v.forEach((m,i)=>{for(let k=0;k<m;k++,j++){c.ctx.fillStyle=s.only&&i%2?hexA(COL.faint,.09):colors[i];c.ctx.fillRect(j%100*c.W/100,Math.floor(j/100)*2.8,c.W/100-.6,2.35)}});
- say(`<table><tr><th>Condition</th><th>Flag</th><th>Pass</th></tr><tr><td>Defective</td><td>${a}</td><td>${b}</td></tr><tr><td>Good</td><td>${f}</td><td>${d}</td></tr></table>Among ${n} flags, ${a} are defects (red) and ${f} are false alarms (blue). Posterior = ${a} / ${n}. All rates are illustrative.`)
+ say(`<table><tr><th>Condition</th><th>Flag</th><th>Pass</th></tr><tr><td>Defective</td><td>${a}</td><td>${b}</td></tr><tr><td>Good</td><td>${f}</td><td>${d}</td></tr></table><b>Now reverse the question.</b> Among ${n} flags, ${a} are defects (red) and ${f} are false alarms (blue). Posterior = ${a} / ${n} = ${pct(a/n)}. All rates are illustrative.`)}
 })
 lab('power','infer','Type I & II Errors · Power','Move the rejection threshold for a right-tailed Z test with known population SD.','At fixed α and effect, what does increasing n do to power?','Both distributions narrow. Their centers stay fixed, so the chance of rejecting under the alternative rises.',[
  ['m','Null mean',80,120,1,100],['d','Alternative minus null',.5,12,.5,5],['sd','Population SD',3,25,1,10],['n','Sample size',5,300,1,30],['a','Significance (%)',1,20,1,5],['goal','Target power (%)',60,99,1,80]],['Null distribution · red area α','Alternative · amber β and teal power'],({s,plots,show,say,axes})=>()=>{
