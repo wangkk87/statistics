@@ -271,6 +271,19 @@ canvas{display:block;}
   *{animation-duration:.001ms!important;transition-duration:.001ms!important;}
 }
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+
+.slnew .panel,.slnew .viz,.slnew .plot-card,.slnew .ctrl,.app-grid>*{min-width:0}
+.slnew .stat .v{overflow-wrap:anywhere;font-size:1.04rem}
+.slnew .note table{width:100%;text-align:left;border-spacing:6px}
+.slnew summary{cursor:pointer;font-weight:700}
+.slnew .ctrl select{max-width:100%}
+.slnew textarea{min-height:54px}
+#appletView:fullscreen{background:var(--paper);overflow:auto;padding:2vw}
+.teaching .guiding,.teaching .slnew .ctrl:has(textarea),.teaching .slnew details,.teaching .kbd{display:none}
+.teaching .ctrl label,.teaching .note,.teaching .abtn,.teaching .plot-title{font-size:1.05rem}
+.teaching .stat .v{font-size:1.45rem}
+.covered .stats,.covered .viz,.covered .note,.covered .plot-card,.covered .panel:not(:has(.controls)){visibility:hidden}
+@media(max-width:880px){.slnew.app-grid>.panel{order:0}.slnew.app-grid>.viz{order:1}.slnew .plot-title-row{flex-wrap:wrap}.slnew.app-grid{grid-template-columns:minmax(0,1fr)!important}}
 </style>
 </head>
 <body>
@@ -288,7 +301,7 @@ canvas{display:block;}
         <circle cx="19.5" cy="3" r="2.4" fill="#211E2E"/>
         <circle cx="26.5" cy="9" r="2.4" fill="#211E2E"/>
       </svg>
-      StatLab <span class="beta">v1</span>
+      StatLab <span class="beta">v2.0</span>
     </button>
     <nav id="topnav"></nav>
     <span class="share-btn visit-chip" id="visitChip" title="Total page visits" style="pointer-events:none;gap:5px;">👁 <span id="visitCountNum">—</span></span>
@@ -1058,11 +1071,14 @@ add({ id:'ci-sim', cat:'sampling', tag:'simulation', title:'Confidence Interval 
       {label:'Reset',onclick:reset},
     ]);
     const interpCI=document.createElement('div'); interpCI.className='note'; interpCI.innerHTML='Draw intervals to see interpretation.';
-    host.appendChild(UI.appGrid([levelS,piS,nS,ctrl,stats,UI.note('Over the long run, about <b>(confidence level)%</b> of intervals capture π. Any single interval either does or does not — the confidence is in the <i>procedure</i>, not one result.'),interpCI],[plot]));
-    function reset(){ intervals=[]; captured=0; total=0; draw(); }
-    function one(){ const pi=piS.get()/100,n=nS.get(),z=M.normInv(1-(1-levelS.get()/100)/2);
-      const phat=M.binom(n,pi)/n; const se=Math.sqrt(phat*(1-phat)/n)||0.001; const lo=phat-z*se,hi=phat+z*se;
-      const ok=(pi>=lo&&pi<=hi); if(ok)captured++; total++; intervals.push({lo,hi,phat,ok}); if(intervals.length>55)intervals.shift(); }
+    const method=UI.select({label:'Interval method',options:['Wald','Wilson','Exact'].map(value=>({label:value==='Exact'?'Clopper–Pearson':value,value})),value:'Wilson',onchange:reset});
+    const cmp=UI.note('');
+    host.appendChild(UI.appGrid([levelS,piS,nS,method,ctrl,stats],[plot,cmp,interpCI]));
+    function reset(){ intervals=[]; captured=0; total=0;
+    cmp.innerHTML='<b>Actual coverage by binomial enumeration</b><br>'+['Wald','Wilson','Exact'].map(m=>m+' '+(coverage(nS.get(),piS.get()/100,levelS.get()/100,m)*100).toFixed(2)+'%').join(' · ')+'<br>Compare nominal and actual coverage. Try n = 10, π = 0.10 and 95%. The plot shows the latest 55 intervals.';
+    draw(); }
+    function one(){const pi=piS.get()/100,n=nS.get(),k=M.binom(n,pi),phat=k/n,[lo,hi]=proportionCI(k,n,levelS.get()/100,method.get());
+     const ok=(pi>=lo-1e-12&&pi<=hi+1e-12); if(ok)captured++; total++; intervals.push({lo,hi,phat,ok}); if(intervals.length>55)intervals.shift(); }
     function draw(){ const pi=piS.get()/100; const ch=plot.chart(); const show=intervals;
       let xlo=pi-0.35,xhi=pi+0.35; show.forEach(iv=>{ xlo=Math.min(xlo,iv.lo); xhi=Math.max(xhi,iv.hi); });
       ch.setX(xlo-0.02,xhi+0.02).setY(0,Math.max(2,show.length+1)); ch.clear(); ch.vline(pi,COL.ink,2,[5,4]); ch.axisX(niceTicks(xlo,xhi,6));
@@ -1076,7 +1092,7 @@ add({ id:'ci-sim', cat:'sampling', tag:'simulation', title:'Confidence Interval 
       interpCI.innerHTML=`<b>Scenario:</b> The true proportion is π = ${piCI.toFixed(2)} (the vertical black line). This is the <em>unknown</em> parameter we're trying to estimate in practice.<br>
         Each horizontal line is a ${lvl}% confidence interval built from a random sample of n = ${nCI}. <span style="color:#0D9488"><b>Teal lines capture π</b></span>; <span style="color:#F43F5E"><b>red lines miss it</b></span>.<br>
         <b>Why do we "capture π"?</b> Because π is fixed but unknown — the interval is what varies from sample to sample. We want our procedure to bracket the true value most of the time.<br>
-        ${total>0?`<b>So far:</b> ${captured} of ${total} intervals (${(100*captured/total).toFixed(1)}%) contain π. In the long run this should converge to ${lvl}%. ${missCount>0?`The ${missCount} red interval${missCount>1?'s':''} — that's the ${(100-lvl)}% of the time the method "fails."`:''}`:'Draw some intervals to see the coverage in action.'}`;
+        ${total>0?`<b>So far:</b> ${captured} of ${total} intervals (${(100*captured/total).toFixed(1)}%) contain π. The simulated rate approaches the actual coverage of the selected procedure. Misses: ${missCount}.`:'Draw intervals to compare the observed and actual coverage.'}`;
     }
     reset();
   }
@@ -2545,7 +2561,7 @@ add({ id:'gamma-calc', cat:'prob', diff:'adv', tag:'calculator', title:'Gamma & 
 
 /* ===== Multiple Variables : Joint PDF Visualizer ===== */
 add({ id:'joint-pdf', cat:'multi', tag:'interactive', title:'Joint Probability Density — Visualizer', diff:'adv',
-  questions:['Verify that your PDF integrates to 1 over the region — the tool shows ∫∫f dxdy.','Compare Cov(X,Y) for f(x,y)=xy vs f(x,y)=1 (uniform). What does the sign tell you?','What event probability would you compute to find P(X+Y < 2)?'],
+  questions:['Verify that your PDF integrates to 1 over the region — the tool shows ∫∫f dxdy.','On [0,2]², why do both xy/4 and 1/4 give zero covariance? Compare the dependence model in Slice & Rotate.','What event probability would you compute to find P(X+Y < 2)?'],
   blurb:'Enter a joint PDF f(x,y), define bounds, and compute P(X<a, Y≥b) or any rectangular event. The density is shaded on the plot.',
   build(host){
     const fTA=UI.textarea({label:'f(x,y) =',value:'(1/4)*x*y',hint:'Use x, y. Must integrate to 1 over the region. E.g. (1/4)*x*y, 6*x*y^2',onchange:()=>{}});
@@ -2725,7 +2741,7 @@ add({ id:'linear-comb', cat:'multi', tag:'simulation', title:'Linear Combination
 /* ===== Classics : CLT Multi-Distribution Demo ===== */
 add({ id:'clt-demo', cat:'classic', tag:'simulation', title:'Central Limit Theorem — Live Demo', diff:'intro',
   questions:['Which distribution requires the largest n before the sampling distribution looks normal?','Compare the population distribution (top) to the sampling distribution (bottom). What always changes?','What happens to the spread of the sampling distribution as n increases?'],
-  blurb:'Choose one or more source distributions, pick a sample size, and watch the sampling distribution of the mean become normal as n grows.',
+  blurb:'Choose a source distribution, pick a sample size, and watch the sampling distribution of the mean become normal as n grows.',
   build(host){
     const distSel=UI.select({label:'Source distribution',options:[
       {label:'Uniform(0,1)',value:'uniform'},{label:'Exponential(1)',value:'exp'},
@@ -2737,10 +2753,10 @@ add({ id:'clt-demo', cat:'classic', tag:'simulation', title:'Central Limit Theor
     const ctrl=UI.buttons([{label:'Draw 200',onclick:()=>simulate(200)},{label:'Draw 2000',primary:true,onclick:()=>simulate(2000)},{label:'Reset',onclick:reset}]);
     const normSeg=UI.seg({label:'Normal overlay',options:[{label:'Off',value:0},{label:'On',value:1}],value:1,onchange:()=>draw()});
     const stats=UI.statsBox();
-    const plotPop=UI.plotCard('Population distribution',160);
+    const qq=UI.plotCard('Normal Q–Q plot · sorted means vs. theoretical quantiles',195);const plotPop=UI.plotCard('Population distribution',160);
     const plotSamp=UI.plotCard('Sampling distribution of X̄',220);
     const interp=document.createElement('div'); interp.className='note'; interp.style.cssText='font-size:.8rem;';
-    host.appendChild(UI.appGrid([distSel,nS,normSeg,ctrl,stats,interp],[plotPop,plotSamp]));
+    host.appendChild(UI.appGrid([distSel,nS,normSeg,ctrl,stats,interp],[plotPop,plotSamp,qq]));
     let means=[], popSample=[];
     function oneRV(d){ switch(d){
       case 'uniform': return Math.random();
@@ -2754,7 +2770,7 @@ add({ id:'clt-demo', cat:'classic', tag:'simulation', title:'Central Limit Theor
       case 'uniform': return {mu:0.5,sigma2:1/12,lo:0,hi:1};
       case 'exp': return {mu:1,sigma2:1,lo:0,hi:5};
       case 'bern': return {mu:0.3,sigma2:0.21,lo:0,hi:1};
-      case 'bimodal': return {mu:4.5,sigma2:7,lo:-0.5,hi:10};
+      case 'bimodal': return {mu:4.5,sigma2:6.41,lo:-0.5,hi:10};
       case 'lognorm': return {mu:Math.exp(0.5),sigma2:(Math.exp(1)-1)*Math.exp(1),lo:0,hi:8};
       case 'die': return {mu:3.5,sigma2:35/12,lo:0.5,hi:6.5};
     }}
@@ -2763,29 +2779,31 @@ add({ id:'clt-demo', cat:'classic', tag:'simulation', title:'Central Limit Theor
     function drawPop(){
       const d=distSel.get(); const info=distInfo(d);
       const ch=plotPop.chart(); const nb=25;
-      const hb=histogram(popSample,nb,info.lo,info.hi); const maxc=Math.max(...hb.map(b=>b.count));
+      const visible=popSample.filter(v=>v>=info.lo&&v<=info.hi);plotPop.setTitle('Population sample · '+(2000-visible.length)+' outside view');const hb=histogram(visible,nb,info.lo,info.hi); const maxc=Math.max(...hb.map(b=>b.count));
       ch.setX(info.lo,info.hi).setY(0,maxc*1.2); ch.clear(); ch.bars(hb,hexA(COL.classic,.75)); ch.grid(); ch.axisX(niceTicks(info.lo,info.hi,5));
     }
     function draw(){
       const d=distSel.get(), n=nS.get(), info=distInfo(d);
       const theoryMu=info.mu, theorySigma=Math.sqrt(info.sigma2/n);
       const ch=plotSamp.chart();
-      if(!means.length){ ch.setX(theoryMu-4.5*theorySigma,theoryMu+4.5*theorySigma).setY(0,M.normPdf(theoryMu,theoryMu,theorySigma)*1.3); ch.clear(); ch.grid(); ch.curve(x=>M.normPdf(x,theoryMu,theorySigma),COL.coral,2,[4,3]); ch.axisX(niceTicks(theoryMu-4*theorySigma,theoryMu+4*theorySigma,6));
+      qq.style.display=means.length?"":"none";if(!means.length){ ch.setX(theoryMu-4.5*theorySigma,theoryMu+4.5*theorySigma).setY(0,M.normPdf(theoryMu,theoryMu,theorySigma)*1.3); ch.clear(); ch.grid(); ch.curve(x=>M.normPdf(x,theoryMu,theorySigma),COL.coral,2,[4,3]); ch.axisX(niceTicks(theoryMu-4*theorySigma,theoryMu+4*theorySigma,6));
         stats.set([{k:'samples',v:0},{k:'theory μ',v:M.round(theoryMu,3)},{k:'theory σ/√n',v:M.round(theorySigma,3)}]);
         interp.innerHTML='Draw samples and increase n to see the CLT at work.'; return; }
-      const lo=M.min(means),hi=M.max(means),pad=(hi-lo)*0.08||0.2;
+      const lo=means.reduce((a,b)=>Math.min(a,b)),hi=means.reduce((a,b)=>Math.max(a,b)),pad=(hi-lo)*0.08||0.2;
       const nb=Math.min(40,Math.max(10,Math.round(Math.sqrt(means.length))));
       const hb=histogram(means,nb,lo-pad,hi+pad); const bw=hb[0].hi-hb[0].lo; const total=means.length;
       const props=hb.map(b=>b.count/total/bw);
       const maxD=Math.max(...props,M.normPdf(theoryMu,theoryMu,theorySigma));
       ch.setX(lo-pad,hi+pad).setY(0,maxD*1.2); ch.clear();
       ch.bars(hb.map((b,i)=>({lo:b.lo,hi:b.hi,count:props[i]})),hexA(COL.classic,.75)); ch.grid(); ch.axisX(niceTicks(lo-pad,hi+pad,6));
-      if(normSeg.get()==='1') ch.curve(x=>M.normPdf(x,theoryMu,theorySigma),COL.coral,2.5);
+      if(Number(normSeg.get())===1) ch.curve(x=>M.normPdf(x,theoryMu,theorySigma),COL.coral,2.5);
       const obsMu=M.mean(means),obsSd=M.sd(means);
       stats.set([{k:'samples',v:total},{k:'obs mean of X̄',v:M.round(obsMu,3),accent:1},{k:'obs SD of X̄',v:M.round(obsSd,3),accent:1},{k:'theory μ',v:M.round(theoryMu,3)},{k:'theory σ/√n',v:M.round(theorySigma,3)}]);
-      const shapeFit=Math.abs(obsMu-theoryMu)<0.1*theorySigma+0.1&&Math.abs(obsSd-theorySigma)<0.2*theorySigma+0.1;
-      interp.innerHTML=`<b>Top:</b> the original (non-normal) population. <b>Bottom:</b> distribution of ${total} sample means, each from n=${n} observations.<br>
-        CLT prediction: X̄ ~ Normal(μ=${M.round(theoryMu,3)}, σ/√n=${M.round(theorySigma,3)}). ${n>=30?'With n ≥ 30 the approximation is usually excellent.':n>=10?'n is moderate — the approximation is improving.':'n is small — the shape may still reflect the original distribution.'}<br>
+      const ordered=[...means].sort((a,b)=>a-b),quant=ordered.map((_,i)=>theoryMu+theorySigma*M.normInv((i+.5)/total)),qc=qq.chart(),ql=Math.min(lo,quant[0]),qh=Math.max(hi,quant.at(-1));qc.setX(ql,qh).setY(ql,qh);qc.clear();qc.grid();qc.axisX(niceTicks(ql,qh));qc.axisY(niceTicks(ql,qh));qc.line(ql,ql,qh,qh,COL.coral);qc.points(quant,ordered,COL.classic,1.7);
+ const sd=obsSd*Math.sqrt((total-1)/total),mom=k=>sd?M.mean(means.map(v=>((v-obsMu)/sd)**k)):NaN;
+ const shapeFit=Math.abs(obsMu-theoryMu)<0.1*theorySigma+0.1&&Math.abs(obsSd-theorySigma)<0.2*theorySigma+0.1;
+      interp.innerHTML=`<b>Skewness ${sd?M.round(mom(3),2):"—"} · excess kurtosis ${sd?M.round(mom(4)-3,2):"—"}</b><br>Curvature in the Q–Q plot reveals departures from normality. Matching mean and SD alone is insufficient.<br><b>Middle:</b> distribution of ${total} sample means, each from n=${n} observations.<br>
+        Normal approximation for X̄: Normal(μ=${M.round(theoryMu,3)}, σ/√n=${M.round(theorySigma,3)}). ${n>=30?'Check the tails. Even n ≥ 30 may be insufficient for strong skewness.':n>=10?'n is moderate — the approximation is improving.':'n is small — the shape may still reflect the original distribution.'}<br>
         ${shapeFit?'✓ Observed mean and SD match theory well.':'The simulation is still converging — try more samples.'}`;
     }
     reset();
@@ -3393,6 +3411,251 @@ add({ id:'wasabi-chocolate', cat:'classic', tag:'game', title:'The Wasabi Chocol
 
 
 /* --------------------- (4) CATALOG RENDERING ------------------------ */
+
+function proportionCI(k,n,level,method){
+ const p=k/n,a=(1-level)/2,z=M.normInv(1-a),r=z*z/n;
+ if(method==='Exact'){
+ function q(u,v,t){let l=0,h=1;for(let i=0;i<45;i++){let m=(l+h)/2;if(M.betai(u,v,m)<t)l=m;else h=m}return (l+h)/2}
+ return [k?q(k,n-k+1,a):0,k<n?q(k+1,n-k,1-a):1]}
+ let m=method==='Wilson'?(p+r/2)/(1+r):p,d=method==='Wilson'?z*Math.sqrt((p*(1-p)+r/4)/n)/(1+r):z*Math.sqrt(p*(1-p)/n);
+ return [m-d,m+d]
+}
+function coverage(n,p,level,method){
+ let v=0;for(let k=0;k<=n;k++){let [l,h]=proportionCI(k,n,level,method);if(l<=p+1e-12&&p<=h+1e-12)v+=Math.exp(M.gammaln(n+1)-M.gammaln(k+1)-M.gammaln(n-k+1)+k*Math.log(p)+(n-k)*Math.log(1-p))}
+ return v
+}
+(()=>{
+const {min,max,log,exp,sqrt,abs,round,PI,sin,cos,random:rand}=Math,B=COL.data,G=COL.sampling,O=COL.prob,R=COL.infer,V=COL.multi;
+const ar=(n,f)=>Array.from({length:n},(_,i)=>f(i)),num=x=>Number.isFinite(x)?+x.toFixed(4):'—',pct=x=>(100*x).toFixed(2)+'%',z=M.normInv,C=M.normCdf,D=M.normPdf,wait=r=>-Math.log1p(-rand())/r,choose=(n,k)=>k<0||k>n?0:exp(M.gammaln(n+1)-M.gammaln(k+1)-M.gammaln(n-k+1)),clip=M.clamp;
+const lines=(c,x,y,t,col=COL.ink,size=12,align='center')=>{let p=c.ctx;p.fillStyle=col;p.font='600 '+size+'px sans-serif';p.textAlign=align;p.textBaseline='middle';p.fillText(t,x,y)};
+function lab(id,cat,title,blurb,q,answer,fields,titles,setup,diff='inter'){
+ add({id,cat,title,blurb,questions:[q],diff,tag:'interactive',build(host){
+ let u={},s={},plots=titles.map(t=>UI.plotCard(...(Array.isArray(t)?t:[t,220]))),stats=UI.statsBox(),note=UI.note(''),acts=[],timer,change,paint,init,step;
+ const show=(...a)=>stats.set(a.map(([k,v],i)=>({k,v,accent:i===0}))),say=t=>note.innerHTML=t,btn=(label,fn)=>acts.push({label,onclick:()=>{stop();fn();paint()}}),set=(k,x)=>{u[k].set(x);read()},read=()=>{for(let k in u)s[k]=+u[k].get()};
+ function stop(){clearInterval(timer);timer=null;if(step)step.textContent='▶ Play'}
+ let frames=0;function dataLimit(){return ++frames>1000}function run(fn,delay=240){acts.push({label:'▶ Play',ref:b=>step=b,onclick:()=>{if(timer)return stop();frames=0;step.textContent='Pause';timer=setInterval(()=>{if(dataLimit()){stop();return}if(!host.isConnected||viewEl.style.display==="none")return stop();fn();paint()},delay)}})}
+ function update(){stop();read();if(change)change();paint()}
+ for(let [k,label,a,b,inc,val] of fields){
+ let w=Array.isArray(a)?UI.select({label,options:a.map((label,value)=>({label,value})),value:b||0,onchange:update}):UI.slider({label,min:a,max:b,step:inc,value:val,oninput:update});
+ if(Array.isArray(a))w.set=x=>w.querySelector('select').value=x;
+ w.querySelector('input,select').setAttribute('aria-label',label);u[k]=w}
+ if(id==="process"&&Number.isInteger(window.startFamily)){set("d",window.startFamily);window.startFamily=null}read();
+ function axes(i,x,y,h,l=0){let c=plots[i].chart();c.setX(x,y).setY(l,h);c.clear();c.grid();c.axisX(niceTicks(x,y,6));c.axisY(niceTicks(l,h,4));return c}
+ function hist(i,data,lo,hi,n,fn,integer=false){
+ let width=(hi-lo)/n,bins=ar(n,j=>({lo:lo+j*width,hi:lo+(j+1)*width,count:0})),over=0;
+ for(let v of data){if(v<lo||v>hi){over++;continue}bins[min(n-1,Math.floor((v-lo)/width))].count+=1/data.length/(integer?1:width)}
+ let heights=bins.map(b=>fn?fn((b.lo+b.hi)/2):0),c=axes(i,lo,hi,max(.001,...bins.map(b=>b.count),...heights)*1.25);
+ c.bars(bins,hexA(B,.59));if(fn){if(integer)c.points(bins.map(b=>(b.lo+b.hi)/2),heights,O,3);else c.curve(fn,O,2)}
+ if(over)lines(c,c.W-20,13,over+' outside view',R,11,'right');return c
+ }
+ function drag(i,fn){let cv=plots[i].canvas;cv.style.touchAction='none';cv.style.cursor='crosshair';let down=false;function move(e){let r=cv.getBoundingClientRect();stop();fn((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);paint()}
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;move(e)};cv.onpointermove=e=>{if(down)move(e)};cv.onlostpointercapture=()=>down=false}
+ function visible(keys){for(let k in u)u[k].style.display=keys.includes(k)?'':'none'}
+ let api={s,plots,show,say,btn,set,run,axes,hist,drag,visible,stop,onChange:fn=>change=fn};
+ paint=setup(api);
+ let reveal=document.createElement('details');reveal.className='note';reveal.innerHTML='<summary>Reveal explanation</summary>'+answer;
+ let pred=UI.textarea({label:'Your prediction',value:'',hint:'Write a prediction, then test it.',onchange:()=>{}});
+ btn('Reset',()=>{for(let [k,l,a,b,d,v] of fields)set(k,Array.isArray(a)?b||0:v);if(change)change();reveal.open=false;pred.querySelector('textarea').value=''});
+ if(acts.length>1)acts[0].primary=true;
+ const grid=UI.appGrid([...Object.values(u),UI.buttons(acts),pred,reveal],[stats,...plots,note]);grid.classList.add('slnew');host.appendChild(grid);
+ if(change)change();paint();
+ if(window.ResizeObserver){let prev=grid.clientWidth;let ob=new ResizeObserver(()=>{if(!host.isConnected||viewEl.style.display==="none")return ob.disconnect();if(grid.clientWidth!==prev){prev=grid.clientWidth;paint()}});ob.observe(grid)}
+ }})
+}
+lab('venn','prob','Events & Conditional Probability','Move two events inside a uniform sample space. Condition on one event to see the denominator change.','Can two disjoint events with positive probabilities be independent?','No. Their intersection is empty but the product of their probabilities is positive.',[
+ ['op','Highlight',['Union','Intersection','Outside A','A minus B','A given B','B given A']],['a','Radius A',.08,.24,.01,.21],['b','Radius B',.08,.24,.01,.18],['x','Center A',.24,.76,.001,.38],['y','Center B',.24,.76,.001,.59]],[['Uniform square · drag either circle horizontally',360]],({s,plots,show,say,set,btn,drag})=>{
+ let W,L,side;
+ function lens(d){let {a,b}=s;if(d>=a+b)return 0;if(d<=abs(a-b))return PI*min(a,b)**2;
+ let t=(d*d+a*a-b*b)/(2*d);return a*a*Math.acos(clip(t/a,-1,1))+b*b*Math.acos(clip((d-t)/b,-1,1))-d*sqrt(max(0,a*a-t*t))}
+ btn('Independent',()=>{let l=0,h=s.a+s.b;for(let i=0;i<30;i++){let m=(l+h)/2;if(lens(m)>PI**2*s.a**2*s.b**2)l=m;else h=m}set('x',.25);set('y',.25+h)});
+ btn('Disjoint',()=>{set('x',.24);set('y',.76)});
+ drag(0,x=>{let t=(x*W-L)/side;set(abs(t-s.x)<abs(t-s.y)?'x':'y',clip(t,.24,.76))});
+ return()=>{let {a,b,x,y,op}=s,A=PI*a*a,F=PI*b*b,I=lens(abs(x-y)),p=[A+F-I,I,1-A,A-I,I/F,I/A][op],c=plots[0].chart(),g=c.ctx;W=c.W;side=min(W-10,340);L=(W-side)/2;
+ g.save();g.translate(L,6);g.scale(side,side);
+ function circle(t,r){g.beginPath();g.arc(t,.5,r,0,2*PI)}
+ g.fillStyle=op>3?hexA(COL.faint,.22):hexA(B,.035);g.fillRect(0,0,1,1);g.strokeStyle=COL.faint;g.lineWidth=.004;g.strokeRect(0,0,1,1);
+ g.save();if(op>3){circle(op===4?y:x,op===4?b:a);g.fillStyle=hexA(G,.18);g.fill();g.clip()}
+ g.fillStyle=hexA(V,.42);
+ if(op===2||op===3){g.beginPath();if(op===2)g.rect(0,0,1,1);else circle(x,a);if(op===2){g.moveTo(x+a,.5);g.arc(x,.5,a,0,2*PI);g.fill('evenodd')}else{g.clip();g.beginPath();g.rect(0,0,1,1);g.moveTo(y+b,.5);g.arc(y,.5,b,0,2*PI);g.fill('evenodd')}}
+ else{circle(x,a);if(!op){g.moveTo(y+b,.5);g.arc(y,.5,b,0,2*PI);g.fill()}else{g.clip();circle(y,b);g.fill()}}
+ g.restore();for(let [t,r,col] of [[x,a,B],[y,b,O]]){circle(t,r);g.strokeStyle=col;g.stroke()}g.restore();
+ lines(c,L+x*side,6+(.5-a)*side-13,'A',B);lines(c,L+y*side,6+(.5+b)*side+13,'B',O);
+ show([['P(A ∪ B)','P(A ∩ B)','P(Aᶜ)','P(A ∖ B)','P(A | B)','P(B | A)'][op],pct(p)],['P(A)',num(A)],['P(B)',num(F)],['Intersection',num(I)],['P(A)P(B)',num(A*F)]);
+ say((op>3?'Restricted sample space. Divide the purple intersection by '+(op===4?'P(B)':'P(A)')+'. ':'P(A ∪ B) = P(A) + P(B) − P(A ∩ B). ')+(I===0?'Mutually exclusive. ':'Overlapping. ')+(abs(I-A*F)<.00055?'Approximately independent at slider precision.':'Dependent.')+' The union leaves part of the square uncovered.')}
+})
+lab('bayes','prob','Bayes’ Theorem · Aircraft Inspection','Follow 10,000 hypothetical components through inspection and reverse a conditional probability.','Does 95% sensitivity mean 95% of flagged components are defective?','Sensitivity conditions on defects. The posterior conditions on flags, including false alarms.',[
+ ['p','Defect rate (%)',1,50,1,1],['s','Sensitivity (%)',50,100,1,95],['t','Specificity (%)',50,100,1,95],['only','Population view',['All components','Flags only']]],[['Inspection tree · expected counts',180],['One square per component',280]],({s,plots,show,say})=>()=>{
+ let a=s.p*s.s,b=100*s.p-a,d=(100-s.p)*s.t,f=10000-a-b-d,v=[a,b,f,d],colors=[R,O,B,G],n=a+f;
+ show(['P(defect | flag)',pct(a/n)],['True flags',a],['False flags',f],['P(flag)',pct(n/10000)]);
+ let c=plots[0].chart(),w=c.W;c.setX(0,1).setY(0,1);
+ for(let j=0;j<2;j++){let x=w*(.25+.5*j);for(let k of [-1,1]){let g=c.ctx;g.beginPath();g.moveTo(w/2,28);g.lineTo(x,60);g.moveTo(x,86);g.lineTo(x+w*k/8,125);g.strokeStyle=COL.faint;g.stroke()}
+ lines(c,x,74,(j?'Good ':'Defective ')+(v[j*2]+v[j*2+1]))}
+ lines(c,w/2,15,'10,000 parts');v.forEach((m,i)=>{lines(c,w*(i+.5)/4,140,i%2?'Pass':'Flag',colors[i]);lines(c,w*(i+.5)/4,158,m,colors[i])});
+ c=plots[1].chart();let j=0;v.forEach((m,i)=>{for(let k=0;k<m;k++,j++){c.ctx.fillStyle=s.only&&i%2?hexA(COL.faint,.09):colors[i];c.ctx.fillRect(j%100*c.W/100,Math.floor(j/100)*2.8,c.W/100-.6,2.35)}});
+ say(`<table><tr><th>Condition</th><th>Flag</th><th>Pass</th></tr><tr><td>Defective</td><td>${a}</td><td>${b}</td></tr><tr><td>Good</td><td>${f}</td><td>${d}</td></tr></table>Among ${n} flags, ${a} are defects (red) and ${f} are false alarms (blue). Posterior = ${a} / ${n}. All rates are illustrative.`)
+})
+lab('power','infer','Type I & II Errors · Power','Move the rejection threshold for a right-tailed Z test with known population SD.','At fixed α and effect, what does increasing n do to power?','Both distributions narrow. Their centers stay fixed, so the chance of rejecting under the alternative rises.',[
+ ['m','Null mean',80,120,1,100],['d','Alternative minus null',.5,12,.5,5],['sd','Population SD',3,25,1,10],['n','Sample size',5,300,1,30],['a','Significance (%)',1,20,1,5],['goal','Target power (%)',60,99,1,80]],['Null distribution · red area α','Alternative · amber β and teal power'],({s,plots,show,say,axes})=>()=>{
+ let {m,d,sd,n,a,goal}=s,e=sd/sqrt(n),cut=m+z(1-a/100)*e,b=C(cut,m+d,e),need=Math.ceil(((z(1-a/100)+z(goal/100))*sd/d)**2);
+ for(let i=0;i<2;i++){let l=m-4*e,h=m+d+4*e,c=axes(i,l,h,.46/e),f=x=>D(x,m+i*d,e);if(i)c.shade(f,l,cut,hexA(O,.36));c.shade(f,cut,h,hexA(i?G:R,.45));c.curve(f,i?O:B);c.marker(cut,'critical',COL.ink)}
+ show(['Power',pct(1-b)],['α',pct(a/100)],['β',pct(b)],['Critical mean',num(cut)],['Required n',need]);
+ say('Reject when x̄ exceeds μ₀ + z₁₋α σ/√n. At μ₁ = '+(m+d)+', β is the probability of missing this shift. Required n uses the selected target power.')
+})
+
+
+for(let practical of [false,true])lab(practical?'practical':'ci-test','infer',practical?'Statistical vs. Practical Significance':'Confidence Intervals & Hypothesis Tests',practical?'Compare a fuel saving estimate with an engineering threshold as sample size changes.':'Test a two-sided claim and locate the null value relative to the matching confidence interval.',practical?'Can an effect become significant while staying too small to matter?':'When does the two-sided test reject?',practical?'A small standard error can make even a tiny effect detectable. Read the full interval against the threshold.':'The null value falls outside the corresponding closed interval when p is below α.',[
+ ...(practical?[['x','Mean fuel saving (gal/h)',-.5,1.5,.01,.1],['t','Meaningful saving',.05,1,.05,.5]]:[['m','Null mean',40,60,.5,50],['x','Sample mean',40,60,.1,53]]),['sd','Known population SD',1,20,.5,practical?2:10],['n','Sample size',5,practical?10000:500,5,100],['a','Confidence (%)',80,99,1,95]],['Confidence interval · dashed null','Null distribution · two-sided p-value'],({s,show,say,axes})=>()=>{
+ let {m=0,x,sd,n,a,t}=s,e=sd/sqrt(n),d=z(.5+a/200)*e,l=x-d,h=x+d,q=abs(x-m),Z=(x-m)/e,p=2*C(-abs(Z));let c=axes(0,min(l,m)-e,max(h,m,t||0)+e,1);c.line(l,.5,h,.5,G,5);c.points([l,x,h],[.5,.5,.5],G,5);c.marker(m,'H₀',B);if(practical)c.marker(t,'Target',O);
+ let w=max(4*e,q+e);c=axes(1,m-w,m+w,.45/e);let f=u=>D(u,m,e);c.shade(f,m-w,m-q,hexA(R,.4));c.shade(f,m+q,m+w,hexA(R,.4));c.curve(f,B);c.vline(x,R);
+ show(['p-value',p<1e-7?'&lt; 0.0000001':fmtP(p)],['Z',num(Z)],['Interval',num(l)+' to '+num(h)],['Decision',m<l||m>h?'Reject':'Fail to reject']);
+ say('Two-sided Z test with α = '+num(1-a/100)+'. '+(practical?'Hypothetical fuel savings. '+(l>=t?'The entire interval meets the target.':h<t?'The entire interval falls below the target.':'The interval straddles the target.'): 'Compare x̄ ± z* σ/√n with the blue null marker. The red tails show outcomes at least as far from the null mean.'))
+})
+lab('lln','sampling','Law of Large Numbers vs. CLT','Compare one growing sample with repeated samples of fixed size. Try a Cauchy counterexample.','Does collecting more samples make the original population normal?','No. With finite variance, standardized means approach normality. A standard Cauchy mean remains standard Cauchy.',[
+ ['d','Population',['Fair die','Exponential','Cauchy']],['n','Observations per sample',1,200,1,20],['v','Histogram',['Sample means','Standardized means']]],['One sequence · running average','Independent samples · density of means'],({s,axes,hist,btn,run,onChange,show,say})=>{
+ let seq,means,sum;
+ function batch(k){let rv=[()=>1+Math.floor(rand()*6),()=>wait(1),()=>Math.tan(PI*(rand()-.5))][s.d];for(let j=0;j<k;j++){sum+=rv();seq.push(sum/(seq.length+1));means.push(M.mean(ar(s.n,rv)))}}
+ onChange(()=>{seq=[];means=[];sum=0;batch(200)});btn('Draw 500',()=>batch(500));run(()=>batch(20));
+ return()=>{let {d,n,v}=s,m=[3.5,1,0][d],e=sqrt([35/12,1,1][d]/n),bad=d===2;
+ let c=axes(0,1,seq.length,seq.reduce((a,b)=>max(a,b),m)+.1,seq.reduce((a,b)=>min(a,b),m)-.1);if(!bad)c.line(1,m,seq.length,m,O,2,[4,3]);let g=c.ctx;g.beginPath();seq.forEach((x,i)=>g.lineTo(c.X(i+1),c.Y(x)));g.strokeStyle=B;g.stroke();
+ let std=v&&!bad,h=bad?7:std?4:e*4,mid=std?0:m;
+ hist(1,std?means.map(x=>(x-m)/e):means,mid-h,mid+h,34,bad?x=>1/(PI*(1+x*x)):x=>D(x,mid,std?1:e));
+ show(['Running mean',num(seq.at(-1))],['Samples',means.length],['SE',bad?'Undefined':num(e)]);
+ say(bad?'Orange shows the Cauchy density. Neither a population mean nor standardization by σ exists. Raw means shown.':'The dashed line is μ. The orange curve is the normal approximation. Increasing repetitions fills the histogram. Increasing n changes its distribution.')}
+})
+lab('arrivals','prob','Aircraft Arrivals · Poisson Process','Simulate a constant-rate arrival model. Connect counts to exponential and Erlang waiting times.','After 20 quiet minutes, is an arrival more likely in the next five?','No. Independent increments give the same probability after any wait in this model.',[
+ ['r','Flights per hour',1,15,1,6],['k','Arrival number k',1,8,1,3],['w','Minutes already waited',0,60,5,20]],[['Most recent hour · minutes',135],['Count per hour · probability',165],['First arrival · density per minute',170],['Arrival k · density per minute',170]],({s,plots,axes,hist,btn,run,onChange,show,say})=>{
+ let count,first,kth,times;
+ function sample(N){for(let i=0;i<N;i++){let t=0,j=0;times=[];while(t<60||j<s.k){t+=wait(s.r/60);j++;if(t<=60)times.push(t);if(j===1)first.push(t);if(j===s.k)kth.push(t)}count.push(times.length)}}
+ onChange(()=>{count=[];first=[];kth=[];sample(100)});btn('Next hour',()=>sample(1));btn('Simulate 500',()=>sample(500));run(()=>sample(5),450);
+ return()=>{let {r,k,w}=s,l=r/60,c=axes(0,0,60,1);c.line(0,.4,60,.4,COL.faint);
+ times.forEach((t,i)=>{c.line(t,.4,t,.66,B);lines(c,c.X(t),c.Y(.78),'✈',i===k-1?O:B,14)});
+ let n=Math.ceil(r+4*sqrt(r));hist(1,count,-.5,n+.5,n+1,x=>exp(x*log(r)-r-M.gammaln(x+1)),true);
+ hist(2,first,0,5/l,26,x=>l*exp(-l*x));hist(3,kth,0,(k+4*sqrt(k))/l,30,x=>l*exp(-l*x)*(x*l)**(k-1)/exp(M.gammaln(k)));
+ show(['Hours',count.length],['Mean count',num(M.mean(count))],['Mean wait (min)',num(M.mean(first))],['Mean to k (min)',num(M.mean(kth))]);
+ say('Illustrative homogeneous Poisson model. Blue shows samples and orange shows theory. After '+w+' minutes with no arrival, P(next arrival within 5 min) = 1 − exp(−5λ/60) = '+pct(1-exp(-5*l))+'. Waiting times include arrivals beyond hour one.')}
+})
+lab('replacement','prob','With or Without Replacement','Draw from two identical urns. Compare binomial and hypergeometric counts.','Which method has smaller variance for a fixed sample size above one?','Without replacement, multiply the binomial variance by (N − n)/(N − 1).',[
+ ['N','Population size',20,200,10,30],['p','Orange proportion (%)',10,90,10,40],['n','Draws per sample',1,20,1,10]],[['Next draw · orange or blue',155],['With replacement · probability'],['Without replacement · probability']],({s,plots,hist,btn,run,onChange,show,say})=>{
+ let a,b,x,y;
+ function one(){if(x.length===s.n){x=[];y=[]}let p=s.p/100;x.push(+(rand()<p));y.push(+(rand()<(s.N*p-M.sum(y))/(s.N-y.length)));if(x.length===s.n){a.push(M.sum(x));b.push(M.sum(y))}}
+ function many(){for(let i=0;i<500*s.n;i++)one()}
+ onChange(()=>{a=[];b=[];x=[];y=[];many();x=[];y=[]});btn('Draw one',one);btn('500 samples',many);run(one);
+ return()=>{let {N,n}=s,p=s.p/100,K=round(N*p),c=plots[0].chart(),v=n*p*(1-p);
+ [x,y].forEach((arr,i)=>{let r=46+70*i;lines(c,12,r-24,(i?'Without':'With')+' · '+M.sum(arr)+' orange',COL.ink,12,'left');for(let j=0;j<n;j++){c.ctx.fillStyle=j<arr.length?arr[j]?O:B:COL.line;c.ctx.beginPath();c.ctx.arc((j+.5)*c.W/n,r,min(9,c.W/(2.4*n)),0,2*PI);c.ctx.fill()}});
+ hist(1,a,-.5,n+.5,n+1,k=>choose(n,k)*p**k*(1-p)**(n-k),true);hist(2,b,-.5,n+.5,n+1,k=>choose(K,k)*choose(N-K,n-k)/choose(N,n),true);
+ show(['Samples',a.length],['Var · binomial',num(v)],['Var · hypergeom.',num(v*(N-n)/(N-1))]);say('Next orange probability with replacement = '+pct(p)+'. Without replacement = '+(y.length===n?'new sample starts at '+pct(p):pct((K-M.sum(y))/(N-y.length)))+'. Dots show theoretical probabilities.')}
+})
+
+
+const families=['Bernoulli','Binomial','Geometric','Negative binomial','Hypergeometric','Poisson','Exponential','Gamma (Erlang)','Uniform','Normal'];
+lab('process','prob','Generate a Distribution','Follow a single sequence of trials or arrivals, then compare repeated outcomes with the model.','How does waiting for three successes differ from counting successes in three trials?','Waiting fixes the success count. Binomial sampling fixes the number of trials.',[
+ ['d','Process',families,2],['p','Success probability (%)',10,90,5,40],['n','Trials or draws',1,20,1,10],['k','Required events',1,6,1,3],['r','Events per unit time',1,10,1,4]],[['Last experiment · first 40 steps',125],['Repeated outcomes · blue simulation and orange theory',260]],({s,plots,hist,btn,run,onChange,show,say,visible})=>{
+ let data,trace;
+ function sample(n){let {d,k,r}=s,p=s.p/100;while(n--){
+ trace=[];let x=0,j=0;
+ if(d<=4){while(d===2||d===3?x<(d===2?1:k):j<(d===0?1:s.n)){let h=+(rand()<(d===4?(40*p-x)/(40-j):p));x+=h;j++;trace.push(h)}if(d===2||d===3)x=j}
+ else if(d===5){let t=wait(r);while(t<=1){trace.push(t);x++;t+=wait(r)}}
+ else if(d<=7){for(let i=0;i<(d===6?1:k);i++){x+=wait(r);trace.push(x)}}
+ else if(d===8){x=rand();trace.push(x)}
+ else{let u=1-rand(),v=rand();trace=[u,v];x=sqrt(-2*log(u))*cos(2*PI*v)}
+ data.push(x)}}
+ onChange(()=>{data=[];sample(200)});btn('One experiment',()=>sample(1));btn('Run 1,000',()=>sample(1000));run(()=>sample(1),350);
+ return()=>{let {d,n,k,r}=s,p=s.p/100;visible(['dp','dpn','dp','dpk','dpn','dr','dr','drk','d','d'][d]);
+ if(d===2||d===6)k=1;if(!d)n=1;
+ let c=plots[0].chart(),v=data.at(-1);
+ if(d<5){trace.slice(0,40).forEach((h,i)=>lines(c,12+(i%20)*(c.W-24)/20,32+32*Math.floor(i/20),h?'✓':'×',h?G:R,15));lines(c,c.W/2,100,trace.length+' trials · '+M.sum(trace)+' successes')}
+ else if(d<=7){c.setX(0,d===5?1:v*1.1).setY(0,1);c.axisX(niceTicks(0,c.xmax,5));trace.forEach(t=>c.vline(t,G))}
+ else lines(c,c.W/2,60,'Uniform draws   '+trace.map(num).join(' , '));
+ let h=[n,n,Math.ceil(5/p),Math.ceil((k+4*sqrt(k))/p),n,Math.ceil(r+4*sqrt(r)),6/r,(k+4*sqrt(k))/r,1,4][d];
+ let fn=[x=>choose(n,x)*p**x*(1-p)**(n-x),x=>choose(n,x)*p**x*(1-p)**(n-x),x=>x<1?0:p*(1-p)**(x-1),x=>x<k?0:choose(x-1,k-1)*p**k*(1-p)**(x-k),x=>choose(round(40*p),x)*choose(40-round(40*p),n-x)/choose(40,n),x=>exp(x*log(r)-r-M.gammaln(x+1)),x=>r*exp(-r*x),x=>r*exp(-r*x)*(r*x)**(k-1)/exp(M.gammaln(k)),x=>1,x=>D(x)][d];
+ if(d<=5)hist(1,data,-.5,h+.5,h+1,fn,true);else hist(1,data,d===9?-4:0,h,30,fn);
+ show(['Latest',num(v)],['Experiments',data.length],['Observed mean',num(M.mean(data))],['Expected mean',num([p,n*p,1/p,k/p,n*p,r,1/r,k/r,.5,0][d])]);
+ say(['A single trial returns 0 or 1.','Count successes across n independent trials.','Count trials through the first success. P(X = j) = (1 − p)ʲ⁻¹p.','Count trials through success k, including that trial.','Draw without replacement from 40 items.','Count arrivals before time 1.','Wait for one arrival.','Sum k independent exponential waits.','One uniform point on [0, 1].','Box–Muller converts two uniforms into a standard normal draw.'][d]+(d<6?' Bar height is probability.':' Bar area is probability.'))}
+})
+lab('surface','multi','Joint Density · Slice & Rotate','Rotate a density surface, then compare a conditional slice with its marginal.','Can the marginal distributions stay fixed while dependence changes?','Yes. In the square model, both marginals are uniform for every θ. The covariance is θ/36.',[
+ ['d','Model',['Uniform margins','Bivariate normal','Product xy / 4']],['t','Dependence θ or ρ',-.95,.95,.05,.7],['x','Slice location (% of view)',1,99,1,65],['a','Rotation (degrees)',0,360,1,35]],[['Drag to rotate · orange slice at fixed x',300],['Marginal of Y · blue and conditional Y | X = x · orange']],({s,plots,axes,drag,set,show,say,visible})=>{
+ drag(0,x=>set('a',clip(x*360,0,360)));
+ return()=>{let {d,t,a}=s;visible(d===2?'dxa':'dtxa');let l=d===1?-3:0,h=[1,3,2][d],at=u=>l+(h-l)*u,x=at(s.x/100),sd=sqrt(1-t*t),
+ f=(x,y)=>d===0?1+t*(2*x-1)*(2*y-1):d===1?D(x)*D(y,t*x,sd):x*y/4,m=y=>!d?1:d===1?D(y):y/2,g=y=>f(x,y)/m(x),c=plots[0].chart(),p=c.ctx;
+ a*=PI/180;let S=min(c.W*.64,350),peak=[2,1/(2*PI*sd),1][d];
+ function point(u,v){let z=f(at(u),at(v))/peak;u-=.5;v-=.5;let depth=u*sin(a)+v*cos(a);return [c.W/2+S*(u*cos(a)-v*sin(a)),190+depth*108-z*105,depth,z]}
+ let cells=[],N=30;for(let i=0;i<N;i++)for(let j=0;j<N;j++)cells.push([[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([u,v])=>point(u/N,v/N)));
+ for(let cell of cells.sort((x,y)=>x[0][2]-y[0][2])){p.beginPath();cell.forEach(([x,y])=>p.lineTo(x,y));p.closePath();p.fillStyle='hsl('+(225-65*cell[0][3])+',55%,'+(84-cell[0][3]*46)+'%)';p.fill();p.strokeStyle=hexA(B,.32);p.stroke()}
+ p.strokeStyle=O;p.lineWidth=3;p.beginPath();for(let j=0;j<=60;j++){let [u,v]=point(s.x/100,j/60);p.lineTo(u,v)}p.stroke();
+ for(let [u,v,label] of [[1,0,'x'],[0,1,'y']]){let [X,Y]=point(u,v);lines(c,X,Y+13,label)}
+ let b=axes(1,l,h,max(...ar(101,i=>g(at(i/100))),1)*1.12);b.curve(m,B,3);b.curve(g,O,2,[6,3]);
+ show(['Slice x',num(x)],['Marginal fX(x)',num(m(x))],['Covariance',num([t/36,t,0][d])],['E(Y | x)',num([.5+t*(2*x-1)/6,t*x,4/3][d])]);
+ say(['f(x,y) = 1 + θ(2x − 1)(2y − 1) on the unit square.','Standard normal margins with correlation ρ. View limited to ±3.','f(x,y) = xy/4 on [0,2]². Independent margins.'][d]+' The orange line on the surface is f(x,y). Divide it by fX(x) to obtain the conditional density below. Surface height is scaled to its peak.')}
+},'adv')
+lab('simpson','multi','Simpson’s Paradox','Compare two simulated training programs with different mixes of easy and difficult assessments.','Can B win in both groups while A wins overall?','Yes. Different weights on the easy assessment can reverse the aggregate ordering.',[
+ ['a','Easy assessments in A (%)',0,100,1,90],['b','Easy assessments in B (%)',0,100,1,20],['d','Display',['Combined','Separate groups','All comparisons'],2]],[['Pass rates · A in blue and B in teal',270]],({s,plots,show,say,btn,set})=>{
+ btn('Equal mix',()=>{set('a',50);set('b',50)});
+ return()=>{let a=.2+.7*s.a/100,b=.3+.65*s.b/100,c=plots[0].chart();c.setX(0,1).setY(0,1);
+ let rows=[['Easy',.9,.95],['Difficult',.2,.3],['Combined',a,b]].filter((_,i)=>s.d===2||(s.d===0)===(i===2));
+ rows.forEach(([label,x,y],i)=>{let t=i*85+16;lines(c,6,t,label,COL.soft,12,'left');[x,y].forEach((v,j)=>{c.ctx.fillStyle=j?G:B;c.ctx.fillRect(8,t+10+j*22,(c.W-85)*v,15);lines(c,c.W-6,t+18+j*22,pct(v),COL.ink,11,'right')})});
+ show(['Overall A',pct(a)],['Overall B',pct(b)],['Reversal',a>b?'Yes':'No']);say('Within each difficulty level, B has the higher pass rate. Combined rates weight those probabilities by each program’s mix. Set equal weights to remove this source of confounding.')}
+})
+lab('influence','data','Regression · One Influential Point','Drag the red observation. Compare the fitted line with and without it.','Does high leverage always imply a large change in slope?','No. A point far from the mean of x can lie on the existing line and have nearly zero residual.',[
+ ['x','Selected x',0,20,.1,16],['y','Selected y',0,22,.1,5]],[['Fit with point · blue / without · dashed',310]],({s,plots,show,say,axes,drag,set,btn})=>{
+ let c;drag(0,(u,v)=>{set('x',clip(20*(u*c.W-c.px0)/(c.px1-c.px0),0,20));set('y',clip(22*(c.py0-v*c.H)/(c.py0-c.py1),0,22))});
+ let X=[1,2,3,4,5,6,7,8],Y=[3,3,5,6,5,8,8,10],base=M.linreg(X,Y);
+ btn('High leverage on line',()=>{set('x',17);set('y',base.a+17*base.b)});
+ return()=>{let x=[...X,s.x],y=[...Y,s.y],n=x.length,{a,b,r}=M.linreg(x,y),m=M.mean(x),h=1/n+(s.x-m)**2/M.sum(x.map(t=>(t-m)**2)),e=s.y-a-b*s.x,S=M.sum(x.map((t,i)=>(y[i]-a-b*t)**2)),cook=e*e/(2*S/(n-2))*h/(1-h)**2;
+ c=axes(0,0,20,22);c.curve(t=>base.a+base.b*t,G,2,[5,4]);c.curve(t=>a+b*t,B);c.points(X,Y,B);c.line(s.x,s.y,s.x,a+b*s.x,R);c.points([s.x],[s.y],R,7);
+ show(['Cook’s D',num(cook)],['Leverage',num(h)],['Residual',num(e)],['SSE',num(S)],['r',num(r)],['R²',num(r*r)]);
+ say('With point: ŷ = '+num(a)+' + ('+num(b)+')x. Without: ŷ = '+num(base.a)+' + '+num(base.b)+'x. Leverage measures unusual x. Cook’s distance measures overall change in the fit.')}
+})
+
+
+lab('counting','prob','Permutations & Combinations','Select a flight crew from a roster. Compare teams with assignments to distinct roles.','How many assignments correspond to a single team of k people?','Each team has k! orderings. Multiplying the number of teams by k! counts assignments.',[['n','Candidates',5,15,1,10],['k','Seats',1,5,1,3]],[['Selected crew · labeled roles',140]],({s,plots,show,say,btn})=>{
+ let crew=[];btn('Shuffle roster',()=>crew=[]);return()=>{let {n,k}=s;if(crew.length!==n)crew=M.shuffle(ar(n,i=>String.fromCharCode(65+i)));let c=plots[0].chart(),m=round(choose(n,k)),f=round(exp(M.gammaln(k+1)));
+ for(let j=0;j<k;j++){lines(c,(j+.5)*c.W/k,30,'Seat '+(j+1),B);lines(c,(j+.5)*c.W/k,70,crew[j],G,24)}
+ show(['Teams',m],['Ordered crews',m*f],['Assignments per team',f]);say('Roster '+crew.join(' ')+' · Team '+crew.slice(0,k).sort().join(' ')+' · P(n,k) = C(n,k) × k!') }})
+lab('multiplicity','infer','Multiple Testing & False Positives','Test many independent true nulls in one study. Compare raw and Bonferroni decisions.','With 20 tests at 5%, how often is at least one result significant?','Under independent true nulls the chance is 1 − 0.95²⁰, about 64%.',[['n','Tests',1,100,1,20],['a','Family target (%)',1,10,1,5]],['P-values · unadjusted and adjusted cutoffs'],({s,show,say,axes,btn,onChange})=>{
+ let v;onChange(()=>v=ar(s.n,rand));btn('Repeat study',()=>v=ar(s.n,rand));return()=>{let a=s.a/100,n=s.n,c=axes(0,0,n+1,1);[a,a/n].forEach((p,i)=>c.line(0,p,n+1,p,i?G:R));v.forEach((x,i)=>c.points([i+1],[x],x<a?R:B,3));show(['Raw family error',pct(1-(1-a)**n)],['Adjusted family error',pct(1-(1-a/n)**n)],['Raw flags',v.filter(x=>x<a).length],['Adjusted flags',v.filter(x=>x<a/n).length]);say('Red cutoff α = '+a+'. Teal cutoff α/m = '+num(a/n)+'. All flagged results in this simulation are false positives.')}})
+function gammaTail(a,x){if(x<=0)return 1;
+ if(x>a+1){let b=x+1-a,c=1e300,d=1/b,h=d;for(let j=1;j<500;j++){let v=j*(a-j);b+=2;d=1/(b+v*d);c=b+v/c;let q=c*d;h*=q;if(abs(q-1)<1e-13)break}return clip(h*exp(a*log(x)-x-M.gammaln(a)),0,1)}
+ let v=1/a,sum=v;for(let i=1;i<500;i++){v*=x/(a+i);sum+=v;if(v<sum*1e-14)break}
+ return clip(1-exp(a*log(x)-x-M.gammaln(a))*sum,0,1)}
+lab('chi-f','prob','Chi-Square & F Distributions','Inspect right-tail areas for variance and model comparisons.',['How does the right tail change as the cutoff moves?'][0],'The area beyond the cutoff decreases monotonically.',[['m','Distribution',['Chi-square','F']],['a','Degrees of freedom',2,30,1,5],['b','Denominator df',2,60,1,15],['x','Cutoff',.1,50,.1,5]],['Right-tail probability'],({s,axes,show,say,visible})=>()=>{
+ let {m,a,b,x}=s,r=a/2,t=b/2,f=y=>{y=max(1e-9,y);return exp(m?r*log(a/b)+(r-1)*log(y)-(r+t)*Math.log1p(a*y/b)+M.gammaln(r+t)-M.gammaln(r)-M.gammaln(t):(r-1)*log(y)-y/2-r*log(2)-M.gammaln(r))},h=max(x*1.2,m?6:a+4*sqrt(2*a)),c=axes(0,0,h,1.18*max(...ar(301,i=>f(i*h/300))));
+ visible(m?'mabx':'max');c.shade(f,x,h,hexA(R,.35));c.curve(f,B);c.vline(x,R);let p=m?M.betai(t,r,b/(b+a*x)):gammaTail(r,x/2);show(['Right tail',fmtP(p)],['Left tail',fmtP(1-p)]);say('The curve is cropped to the display window. Reported probabilities include the tail beyond it.')})
+add({id:'testbench',cat:'infer',title:'Paired t & Chi-Square Tests',diff:'inter',tag:'calculator',blurb:'Enter paired measurements, goodness-of-fit counts or a two-way frequency table.',questions:['Which observations are paired? When should you use counts?'],build(host){
+ const presets=[['12 14 9 16 17 11','11 10 12 14 16 9'],['20 27 13','1 1 1'],['30 15 25\n10 25 15','']];
+ let method=UI.select({label:'Test',options:['Paired t (A − B)','Goodness of fit','Independence'].map((label,value)=>({label,value})),value:0,onchange:reset}),a=UI.textarea({label:'A / observed counts / table',value:'',hint:'One row per line for a table.',onchange:draw}),b=UI.textarea({label:'B / expected weights',value:'',hint:'Positive weights are normalized.',onchange:draw}),stats=UI.statsBox(),out=UI.note('');
+ host.appendChild(UI.appGrid([method,a,b,UI.buttons([{label:'Restore example',onclick:reset}])],[stats,out]));
+ function reset(){let m=+method.get();a.set(presets[m][0]);b.set(presets[m][1]);b.style.display=m===2?'none':'';draw()}
+ function draw(){let m=+method.get(),x=parseNums(a.get()),y=parseNums(b.get()),t,p,df,msg;
+ stats.set([]);out.textContent='Check the data. Use equal-length samples with nonconstant paired differences or nonnegative integer counts with positive expected counts.';
+ if([a.get(),b.get()].some(txt=>txt.trim().split(/[\s,;]+/).some(v=>!Number.isFinite(Number(v))))||!x.length||!x.every(Number.isFinite)||!y.every(Number.isFinite))return;
+ if(!m){if(x.length!==y.length||x.length<2)return;let d=x.map((v,i)=>v-y[i]);if(!M.sd(d))return;df=d.length-1;t=M.mean(d)*sqrt(d.length)/M.sd(d);p=2*M.tCdf(-abs(t),df);msg='Two-sided test of mean difference zero. Differences: '+d.map(num).join(', ')+'. Mean difference = '+num(M.mean(d))}
+ else{if(!x.every(t=>Number.isInteger(t)&&t>=0)||!M.sum(x))return;let E;
+ if(m===1){if(x.length<2||x.length!==y.length||min(...y)<=0)return;E=y.map(v=>M.sum(x)*v/M.sum(y));df=x.length-1}
+ else{let rows=a.get().trim().split(/\n+/).map(parseNums),k=rows[0].length;if(k<2||rows.length<2||rows.some(row=>row.length!==k))return;E=rows.flatMap(row=>row.map((v,i)=>M.sum(row)*M.sum(rows.map(r=>r[i]))/M.sum(x)));df=(rows.length-1)*(k-1)}
+ if(min(...E)<=0)return;t=M.sum(E.map((v,i)=>(x[i]-v)**2/v));p=gammaTail(df/2,t/2);msg='Expected counts in row order: '+E.map(num).join(', ')+(min(...E)<5?'. Some expected counts are below five. The approximation may be poor.':'.')}
+ stats.set([{k:m?'χ²':'t',v:num(t)},{k:'df',v:df},{k:'p-value',v:p<1e-10?'&lt; 10⁻¹⁰':fmtP(p)}]);out.textContent=msg}
+ reset()
+}})
+add({id:'practice',cat:'classic',title:'Practice & Test · Concept Checks',tag:'quiz',diff:'intro',blurb:'Check your reasoning with ten randomized questions and explanations.',build(host){
+ let panel=document.createElement('div');panel.className='panel';host.appendChild(panel);let score,i,list;
+ function reset(){score=0;i=0;list=M.shuffle([
+ ['If n quadruples, the standard error of the mean…','Halves','Doubles','SE = σ/√n.'],
+ ['In a 95% frequentist interval, what varies across samples?','The endpoints','The parameter','The population value is fixed.'],
+ ['Which distribution counts arrivals in a fixed time under a Poisson process?','Poisson','Exponential','Exponential describes the waiting time.'],
+ ['Which is a Type II error?','Missing a real effect','Rejecting a true null','Its probability is β.'],
+ ['What is power?','1 − β','1 − α','Power is the probability of rejecting under a specific alternative.'],
+ ['Two disjoint events of positive probability are…','Dependent','Independent','The intersection probability is zero but their product is positive.'],
+ ['Can p = 0.02 be read as the probability of the null?','No','Yes','The probability is calculated under the null model.'],
+ ['Sampling without replacement from a finite urn gives…','Hypergeometric counts','Independent Bernoulli trials','Each draw changes the population.'],
+ ['A high-leverage point always changes the fit substantially.','False','True','It may be on the fitted line.'],
+ ['Which conditions on a positive inspection?','P(defect | flag)','P(flag | defect)','The event to the right of the bar defines the restricted population.']
+ ]);draw()}
+ function draw(){let [q,a,b,e]=list[i];panel.innerHTML='<b>Question '+(i+1)+' / 10 · Score '+score+'</b><h3>'+q+'</h3>';panel.appendChild(UI.buttons(M.shuffle([a,b]).map(label=>({label,onclick:()=>{if(label===a)score++;panel.innerHTML='<b>'+(label===a?'Correct':'Review')+' · '+score+' / '+(i+1)+'</b><p>'+q+'</p><p>'+a+'. '+e+'</p>';panel.appendChild(UI.buttons([{label:i===9?'Play again':'Next question',onclick:()=>{if(++i===10)reset();else draw()}}]))}}))))}
+ reset()
+}})
+})();
+
+
 const DIFF_LABEL={intro:'Intro',inter:'Intermediate',adv:'Advanced'};
 const DIFF_CLASS={intro:'diff-intro',inter:'diff-inter',adv:'diff-adv'};
 function renderCatalog(){
@@ -3485,6 +3748,7 @@ function shareApplet(){
 // Keyboard shortcuts
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')return;
+  if(document.fullscreenElement)return;
   if(e.key==='Escape'&&viewEl.style.display==='block') goHome();
   if(e.key==='/'){ e.preventDefault(); document.getElementById('searchInput')?.focus(); goHome(); }
 });
@@ -3507,6 +3771,15 @@ function openApplet(id){
   const guidingHTML = ap.questions ? `<div class="guiding"><div class="q-title">🎯 Think about these as you explore</div><ol>${ap.questions.map(q=>`<li>${q}</li>`).join('')}</ol></div>` : '';
   head.innerHTML=`<h2>${ap.title}</h2><p>${ap.blurb}</p>${guidingHTML}`;
   const hostBox=document.createElement('div');
+  const mode=document.createElement('button'),full=document.createElement('button'),hide=document.createElement('button');
+  for(let el of [mode,hide,full]){el.className='abtn';top.appendChild(el)}
+  mode.textContent='Classroom mode';mode.onclick=()=>{mode.textContent=w.classList.toggle('teaching')?'Student mode':'Classroom mode'};
+  full.textContent='Full screen';full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await viewEl.requestFullscreen()}catch(e){full.textContent='Use browser full screen'}};
+  hide.textContent='Hide results';hide.onclick=()=>{hide.textContent=hostBox.classList.toggle('covered')?'Reveal results':'Hide results'};
+  let families=['','binomial-calc','geometric-calc','neg-binomial-calc','hypergeometric-calc','poisson-calc','exponential-calc','gamma-calc','cont-uniform','normal-calc'];
+  let links={'joint-pdf':'surface','least-squares':'influence','clt-demo':'lln','ci-sim':'ci-test','pvalue-meaning':'power','one-t-test':'testbench','anova-sim':'chi-f','guess-corr':'simpson','reeses':'replacement','t-calc':'chi-f','discrete-uniform':'counting','power':'multiplicity','process':'arrivals'};
+  let next=families.includes(id)?'process':links[id];if(next){let link=document.createElement('button');link.className='abtn';link.textContent='Explore '+APPLETS.find(a=>a.id===next).title+' →';link.onclick=()=>{if(next==='process')window.startFamily=families.indexOf(id);goApplet(next)};head.appendChild(link)}
+
   w.append(top,head,hostBox); viewEl.appendChild(w);
   try{ ap.build(hostBox); }catch(e){ hostBox.innerHTML=`<div class="panel">This tool hit an error: <code>${e.message}</code></div>`; console.error(e); }
   // Enter key → trigger primary button
@@ -3577,7 +3850,7 @@ if(searchWrap){
 }
 
 // Restore dark mode preference
-applyDark(localStorage.getItem('sl-dark')==='1');
+try{applyDark(localStorage.getItem('sl-dark')==='1')}catch{applyDark(false)}
 
 // Visit counter
 (async function(){
